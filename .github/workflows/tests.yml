@@ -26,6 +26,24 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      # Keep the Odoo image in the Actions cache, keyed by its registry digest, so a run pulls it only when
+      # the image changes.
+      - name: Resolve the Odoo image digest
+        id: image
+        run: echo "digest=$(docker buildx imagetools inspect odoo:19.0 --format '{{.Manifest.Digest}}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: image-cache
+        with:
+          path: ${{ runner.temp }}/odoo-image.tar
+          key: odoo-image-${{ steps.image.outputs.digest }}
+      - name: Load the Odoo image from the cache
+        if: steps.image-cache.outputs.cache-hit == 'true'
+        run: docker load -i "${{ runner.temp }}/odoo-image.tar"
+      - name: Pull the Odoo image and save it for the cache
+        if: steps.image-cache.outputs.cache-hit != 'true'
+        run: |
+          docker pull odoo:19.0
+          docker save odoo:19.0 -o "${{ runner.temp }}/odoo-image.tar"
       - name: Run Odoo tests
         run: |
           docker run --rm --network host -u root \
